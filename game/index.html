@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyCourier — Island Run</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0b1c2c; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  #scene { position: fixed; inset: 0; display: block; }
+  .panel { position: fixed; color: #eaf6ff; text-shadow: 0 1px 3px rgba(0,0,0,0.7); user-select: none; pointer-events: none; }
+  #hud-top-left { top: 14px; left: 16px; font-size: 15px; line-height: 1.5; }
+  #hud-top-left .big { font-size: 26px; font-weight: 700; letter-spacing: 1px; }
+  #hud-top-left .label { color: #9fd8ff; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; }
+  #hud-top-right { top: 14px; right: 16px; text-align: right; font-size: 15px; line-height: 1.5; }
+  #hud-top-right .big { font-size: 26px; font-weight: 700; }
+  #hud-bottom-left { bottom: 14px; left: 16px; font-size: 14px; line-height: 1.6; }
+  #throttle-bar { width: 150px; height: 10px; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.45); border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  #throttle-fill { height: 100%; width: 60%; background: linear-gradient(90deg, #37c978, #ffd23e); }
+  #fuel-bar { width: 150px; height: 10px; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.45); border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  #fuel-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff9a3d, #ffd23e); }
+  #fuel-fill.low { background: #ff5252; }
+  #hud-bottom-right { bottom: 14px; right: 16px; text-align: right; font-size: 14px; line-height: 1.6; }
+  #horizon { width: 150px; height: 150px; border: 2px solid rgba(255,255,255,0.55); border-radius: 50%; background: #274b63; display: block; margin-left: auto; }
+  #objective { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 16px; font-weight: 600; background: rgba(5, 25, 40, 0.55); padding: 8px 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.25); }
+  #objective .sub { font-size: 12px; font-weight: 400; color: #bfe6ff; }
+  #message { top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 30px; font-weight: 800; letter-spacing: 1px; display: none; }
+  #message .sub { font-size: 16px; font-weight: 400; margin-top: 8px; }
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 56px; color: #eaf6ff; text-shadow: 0 2px 8px rgba(0,0,0,0.8); background: linear-gradient(180deg, rgba(6,20,34,0.25), rgba(6,20,34,0.65)); z-index: 5; }
+  #menu h1 { font-size: 54px; margin: 0 0 4px 0; letter-spacing: 4px; }
+  #menu h2 { font-size: 18px; font-weight: 400; color: #bfe6ff; margin: 0 0 26px 0; letter-spacing: 2px; }
+  #menu .missions { display: flex; gap: 14px; margin-bottom: 26px; }
+  .mission-card { pointer-events: auto; cursor: pointer; width: 210px; padding: 16px; border-radius: 12px; background: rgba(8, 32, 50, 0.78); border: 2px solid rgba(255,255,255,0.25); text-align: left; }
+  .mission-card:hover { border-color: #ffd23e; }
+  .mission-card.selected { border-color: #ffd23e; background: rgba(40, 70, 20, 0.8); }
+  .mission-card h3 { margin: 0 0 6px 0; font-size: 17px; }
+  .mission-card p { margin: 0; font-size: 13px; line-height: 1.5; color: #cfeaff; }
+  #start-btn { pointer-events: auto; cursor: pointer; font-size: 20px; font-weight: 700; letter-spacing: 2px; color: #08202f; background: #ffd23e; border: none; border-radius: 30px; padding: 13px 42px; }
+  #start-btn:hover { background: #ffe06e; }
+  #menu .controls { margin-top: 22px; font-size: 13px; line-height: 1.8; color: #cfeaff; text-align: center; }
+  #menu .controls b { color: #ffffff; }
+  #toast { bottom: 84px; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 700; color: #ffd23e; display: none; }
+  .hidden { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud-top-left" class="panel hidden">
+  <div class="label">Airspeed</div>
+  <div class="big"><span id="hud-speed">0</span> <span style="font-size:14px">km/h</span></div>
+  <div class="label">Altitude</div>
+  <div class="big"><span id="hud-alt">0</span> <span style="font-size:14px">m</span></div>
+  <div class="label">Heading</div>
+  <div class="big"><span id="hud-heading">000</span>&deg;</div>
+</div>
+
+<div id="hud-top-right" class="panel hidden">
+  <div class="label">Score</div>
+  <div class="big" id="hud-score">0</div>
+  <div class="label">Time</div>
+  <div class="big" id="hud-time">0:00</div>
+  <div class="label">Rings</div>
+  <div class="big"><span id="hud-rings">0</span>/<span id="hud-rings-total">0</span></div>
+</div>
+
+<div id="objective" class="panel hidden"><span id="objective-text">Fly through the rings</span><br><span class="sub" id="objective-sub"></span></div>
+
+<div id="hud-bottom-left" class="panel hidden">
+  <div>Throttle <span id="hud-throttle-pct">60</span>%</div>
+  <div id="throttle-bar"><div id="throttle-fill"></div></div>
+  <div style="margin-top:8px">Fuel</div>
+  <div id="fuel-bar"><div id="fuel-fill"></div></div>
+</div>
+
+<div id="hud-bottom-right" class="panel hidden">
+  <canvas id="horizon" width="150" height="150"></canvas>
+  <div style="margin-top:4px">Artificial horizon</div>
+</div>
+
+<div id="message" class="panel"><div id="message-title"></div><div class="sub" id="message-sub"></div></div>
+<div id="toast" class="panel"></div>
+
+<div id="menu">
+  <h1>SKYCOURIER</h1>
+  <h2>ISLAND RUN &middot; A SMALL PROP PLANE, A BIG ARCHIPELAGO</h2>
+  <div class="missions" id="mission-list"></div>
+  <button id="start-btn">START FLYING</button>
+  <div class="controls">
+    <b>&uarr; / &darr;</b> pitch &nbsp;&middot;&nbsp; <b>&larr; / &rarr;</b> bank &amp; turn &nbsp;&middot;&nbsp; <b>W / S</b> throttle up / down<br>
+    <b>Space</b> air brake &nbsp;&middot;&nbsp; <b>G</b> landing gear &nbsp;&middot;&nbsp; <b>P</b> pause &nbsp;&middot;&nbsp; <b>M</b> mute &nbsp;&middot;&nbsp; <b>R</b> restart
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
